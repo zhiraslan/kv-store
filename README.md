@@ -1,203 +1,116 @@
 # KV-Store
 
-**A lightweight in-memory key-value server written in modern C++.**
+An in-memory key-value server written in C++20, developed from scratch with a focus on efficient networking, storage architecture, and performance.
 
-KV-Store is an experimental Redis-compatible key-value storage project built from scratch in C++20. Its primary goal is to explore the engineering principles behind networked storage systems: TCP communication, protocol parsing, command execution, memory management, and performance optimization.
+The project is focused on understanding and implementing the fundamentals of storage engines, TCP networking, protocol parsing, and high-performance server architecture.
 
-The project is being developed incrementally, with an emphasis on correctness, modular architecture, testing, and performance measurement.
+The server currently supports a subset of the Redis Serialization Protocol (RESP) and provides basic key-value operations.
 
----
+## Features
 
-## Overview
-
-KV-Store provides a simple in-memory key-value interface over TCP using a subset of the Redis Serialization Protocol (RESP).
-
-It currently supports:
-
-| Command | Description |
-|---|---|
-| `PING` | Check server availability |
-| `SET key value` | Store a string value |
-| `GET key` | Retrieve a value by key |
-| `DEL key [key ...]` | Delete one or more keys |
-
-The storage engine is based on `std::unordered_map`.
-
-### Example
-
-Connect using `redis-cli`:
-
-```bash
-redis-cli -p 6380
-```
-
-Execute commands:
-
-```text
-127.0.0.1:6380> PING
-PONG
-
-127.0.0.1:6380> SET user Alice
-OK
-
-127.0.0.1:6380> GET user
-"Alice"
-
-127.0.0.1:6380> DEL user
-(integer) 1
-
-127.0.0.1:6380> GET user
-(nil)
-```
-
----
+- TCP server built on Linux sockets.
+- Incremental RESP parser supporting fragmented and pipelined requests.
+- Basic commands: `PING`, `SET`, `GET`, `DEL`.
+- In-memory storage based on `std::unordered_map`.
+- RAII-based socket management.
+- Handling of partial TCP reads and writes.
+- Unit and component tests using GoogleTest.
 
 ## Architecture
 
-The project follows a layered architecture that separates networking, protocol parsing, command execution, and data storage.
-
 ```text
-                   TCP Client
-                       |
-                       v
-                  TCP Server
-                       |
-                       v
-                   Connection
-                       |
-                       v
-                   RESP Parser
-                       |
-                       v
-                Command Processor
-                       |
-                       v
-                    Service
-                       |
-                       v
-                    Storage
-                       |
-                       v
-                 unordered_map
+TCP Client
+    |
+    v
+TCPServer
+    |
+    v
+Connection
+    |
+    v
+RESPParser
+    |
+    v
+CommandProcessor
+    |
+    v
+Service
+    |
+    v
+Storage
+    |
+    v
+std::unordered_map
 ```
 
 ### Components
 
-| Component | Responsibility |
-|---|---|
-| `TCPServer` | Creates the listening socket and accepts client connections |
-| `Connection` | Handles client communication, receives data and sends responses |
-| `Socket` | RAII wrapper responsible for socket resource ownership |
-| `RESPParser` | Incrementally parses incoming RESP messages |
-| `CommandProcessor` | Validates and dispatches supported commands |
-| `Service` | Provides an interface between command execution and storage |
-| `Storage` | Implements the in-memory key-value data structure |
+- **TCPServer** — accepts incoming TCP connections.
+- **Connection** — manages client communication and input/output data.
+- **RESPParser** — incrementally parses RESP requests.
+- **CommandProcessor** — dispatches commands to their handlers.
+- **Service** — provides the storage service interface.
+- **Storage** — stores key-value pairs in memory.
 
-### Networking
+## Networking and Protocol
 
-The server uses the Linux TCP socket API.
+The server uses TCP sockets and handles the fact that TCP is a byte stream rather than a message-oriented protocol.
 
-The connection layer handles TCP as a byte stream rather than assuming that each `recv()` call contains exactly one complete command.
+The implementation accounts for:
 
-The implementation includes:
+- Partial reads and writes.
+- Multiple commands received in a single TCP read.
+- Commands fragmented across multiple reads.
+- Connection termination.
+- Pipelined requests.
 
-- RAII-based socket ownership.
-- Handling of interrupted system calls (`EINTR`).
-- Partial write handling.
-- Support for fragmented requests.
-- Processing of multiple commands received in a single buffer.
-- Graceful handling of client disconnections and protocol errors.
+The parser currently supports RESP arrays containing bulk strings. It is a subset of RESP, not a complete Redis protocol implementation.
 
-The current server uses a **single-threaded, blocking connection model**. A connected client is serviced before the server proceeds to accept another connection.
+### Current limitations
 
-### Protocol parsing
-
-The RESP parser is designed to process incomplete input incrementally.
-
-It maintains parsing state between received chunks and distinguishes three outcomes:
-
-- `COMPLETE` — a complete command has been parsed.
-- `INCOMPLETE` — more input is required.
-- `ERROR` — the input violates the supported protocol format.
-
-Basic input limits are defined to constrain array length, payload size, and command size.
-
-The current implementation supports arrays of bulk strings, which is sufficient for the implemented command set. It does not aim to provide full RESP2 compatibility yet.
-
----
+- Single-threaded, blocking connection handling.
+- No persistent storage.
+- No replication.
+- No transactions or MVCC.
+- No TTL or expiration mechanism.
+- No non-blocking I/O or `epoll` integration.
+- Limited RESP compatibility.
 
 ## Technology Stack
 
-- **Language:** C++20
-- **Build system:** CMake
-- **Networking:** Linux TCP sockets
-- **Protocol:** RESP subset
-- **Storage:** `std::unordered_map`
-- **Testing:** GoogleTest
-- **Performance testing:** memtier_benchmark
-- **Profiling:** Linux perf
-
----
-
-## Build and Run
-
-### Requirements
-
-- Linux
-- C++20-compatible compiler
-- CMake 3.20 or newer
+- C++20
+- Linux TCP sockets
+- CMake
 - GoogleTest
+- RESP protocol subset
+- `std::unordered_map`
+- `memtier_benchmark`
+- Linux `perf`
 
-### Build
-
-Clone the repository:
-
-```bash
-git clone https://github.com/zhiraslan/kv-store.git
-cd kv-store
-```
-
-Configure a Release build:
+## Build
 
 ```bash
 cmake -S . -B build-release -DCMAKE_BUILD_TYPE=Release
-```
-
-Compile:
-
-```bash
 cmake --build build-release
 ```
 
-### Run the server
+## Run
 
 ```bash
 ./build-release/kvstore
 ```
 
-By default, the server listens on:
+The server listens on port `6380`.
 
-```text
-127.0.0.1:6380
-```
+## Tests
 
-### Run tests
+Run the test suite:
 
 ```bash
 ./build-release/kvtests
 ```
 
-Or use CTest:
-
-```bash
-ctest --test-dir build-release --output-on-failure
-```
-
----
-
-## Testing
-
-The project includes unit tests covering the main components:
+The tests cover:
 
 - Storage operations.
 - Service behavior.
@@ -205,70 +118,95 @@ The project includes unit tests covering the main components:
 - Command processing.
 - Connection handling.
 
-The tests are built with GoogleTest.
+## Performance Benchmarks
 
----
+Initial performance measurements were collected using `memtier_benchmark` on a local Debian environment.
 
-## Performance
+The comparison includes:
 
-Performance is an active area of development.
+- KV-Store
+- Redis
+- Memcached
 
-Initial local measurements have been collected using `memtier_benchmark` with Redis as a reference implementation.
+### Benchmark configuration
 
-Preliminary GET throughput:
-
-| Configuration | KV-Store | Redis |
-|---|---:|---:|
-| 1 client, pipeline 1 | ~7.6K ops/sec | ~10.3K ops/sec |
-| 1 client, pipeline 16 | ~94.5K ops/sec | ~133.3K ops/sec |
-
-Test parameters:
-
-- 1 client.
-- 1 benchmark thread.
 - 64-byte values.
-- 100,000 requests.
-- GET-only workload.
-- Local TCP connections.
+- 100,000 requests per client.
+- 100% GET hit rate for read benchmarks.
+- One client and one benchmark thread for single-thread tests.
+- Pipeline sizes: 1 and 16.
+- Release builds.
 
-These numbers represent initial development measurements, not production benchmarks. More controlled runs, profiling, and optimization are required before drawing broader performance conclusions.
+Memcached was tested using the `memcache_text` protocol, while KV-Store and Redis used the Redis-compatible RESP protocol.
 
-The project uses `perf` to investigate CPU utilization and identify potential bottlenecks.
+### GET throughput — Pipeline 1
 
----
+| System | Throughput |
+|---|---:|
+| KV-Store | 7,592 ops/sec |
+| Redis | 10,288 ops/sec |
+| Memcached | 10,910 ops/sec |
 
-## Development Direction
+### GET throughput — Pipeline 16
 
-The project is evolving towards a more capable and efficient storage engine.
+| System | Threads | Throughput |
+|---|---:|---:|
+| KV-Store | 1 | 94,512 ops/sec |
+| Redis | 1 | 133,268 ops/sec |
+| Memcached | 1 | 141,246 ops/sec |
+| Memcached | 4 | 836,323 ops/sec |
 
-Areas of planned development include:
+### Latency — Pipeline 1
 
-- [ ] Improve protocol parser and connection handling.
-- [ ] Expand automated and integration test coverage.
-- [ ] Profile CPU usage and identify performance bottlenecks.
-- [ ] Reduce unnecessary memory allocations and data copying.
-- [ ] Improve network I/O efficiency.
-- [ ] Introduce non-blocking I/O using `epoll`.
-- [ ] Develop a concurrent request-processing architecture.
-- [ ] Explore custom hash-table implementations.
-- [ ] Add data expiration (TTL).
-- [ ] Explore persistence and recovery mechanisms.
-- [ ] Investigate replication and distributed storage.
+| System | Average | p50 | p99 |
+|---|---:|---:|---:|
+| KV-Store | 0.129 ms | 0.123 ms | 0.287 ms |
+| Redis | 0.097 ms | 0.095 ms | 0.167 ms |
+| Memcached | 0.089 ms | 0.087 ms | 0.143 ms |
 
-The development process prioritizes correctness and measurable improvements over premature optimization.
+### Latency — Pipeline 16
 
----
+| System | Average | p50 | p99 |
+|---|---:|---:|---:|
+| KV-Store | 0.163 ms | 0.143 ms | 0.455 ms |
+| Redis | 0.115 ms | 0.111 ms | 0.191 ms |
+| Memcached (1 thread) | 0.105 ms | 0.103 ms | 0.167 ms |
+| Memcached (4 threads) | 0.067 ms | 0.063 ms | 0.215 ms |
+
+### Observations
+
+- Pipelining significantly increases throughput for all three systems.
+- Memcached achieved approximately 141K GET ops/sec with one benchmark thread and 836K ops/sec with four.
+- The four-thread Memcached result demonstrates the performance potential of parallel request processing.
+- KV-Store currently uses a single-threaded blocking architecture, so its scalability under concurrent workloads remains limited.
+- The four-thread Memcached benchmark used four connections and 400,000 total requests, while the single-thread runs used one connection and 100,000 requests.
+
+These are preliminary local measurements, not controlled or publication-grade benchmarks. Results depend on hardware, software versions, protocol overhead, workload, and system configuration. They should not be interpreted as universal performance figures for Redis or Memcached.
+
+## Development Roadmap
+
+- [x] TCP server and connection handling
+- [x] RESP parser
+- [x] Basic key-value commands
+- [x] In-memory storage
+- [x] Unit and component tests
+- [x] Initial performance benchmarks
+- [x] Comparison with Redis and Memcached
+- [ ] CPU profiling and hotspot identification
+- [ ] Reduce unnecessary allocations and copies
+- [ ] TCP integration and stress tests
+- [ ] Non-blocking I/O with `epoll`
+- [ ] Multi-threaded architecture
+- [ ] Sharded storage
+- [ ] Custom hash table experiments
+- [ ] TTL and expiration
+- [ ] Persistent storage
+- [ ] Replication
 
 ## Project Status
 
-KV-Store is an experimental project under active development.
+KV-Store is an ongoing systems programming project.
 
-It is intended for systems programming exploration and engineering research. It is not currently designed as a production-ready database or a drop-in replacement for Redis.
+The main objective is to progressively develop a deeper understanding of high-performance C++ infrastructure, networking, memory management, concurrency, and storage systems.
 
-The long-term objective is to develop a high-performance, reliable, and scalable in-memory key-value storage system while gaining a deeper understanding of database and distributed systems internals.
-
----
-
-## License
-
-No license has been specified yet.
+The implementation is intentionally evolving: performance improvements and architectural changes are guided by profiling, benchmarking, and correctness testing.
