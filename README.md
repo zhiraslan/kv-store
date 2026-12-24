@@ -1,10 +1,12 @@
 # KV-Store
 
-An in-memory key-value server written in C++20, developed from scratch with a focus on efficient networking, storage architecture, and performance.
+A key-value storage server written from scratch in C++20.
 
-The project is focused on understanding and implementing the fundamentals of storage engines, TCP networking, protocol parsing, and high-performance server architecture.
+The project focuses on building a storage system with an emphasis on performance, reliability, and efficient resource utilization.
 
-The server currently supports a subset of the Redis Serialization Protocol (RESP) and provides basic key-value operations.
+The current implementation provides basic key-value operations (SET, GET, DEL, PING) over TCP and supports a subset of the Redis Serialization Protocol (RESP).
+
+The architecture is being developed with a long-term focus on scalability, predictable performance, and the engineering challenges involved in building high-performance storage infrastruct
 
 ## Features
 
